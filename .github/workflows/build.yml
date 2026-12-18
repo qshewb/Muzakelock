@@ -1,0 +1,397 @@
+name: Build MuzakeLock APK
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Tulis file proyek
+        run: |
+          set -e
+          M=app/src/main
+          P=$M/java/com/contoh/ayatlock
+          mkdir -p $P $M/assets $M/res/font $M/res/drawable $M/res/mipmap-anydpi-v26 $M/res/values
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "MuzakeLock"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.1.0" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx3g
+          kotlin.code.style=official
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+          android {
+              namespace = "com.contoh.ayatlock"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.muzakelock.app"
+                  minSdk = 27
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              buildTypes { release { isMinifyEnabled = false } }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+          }
+          dependencies {
+              implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-core")
+              implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+              implementation("androidx.core:core-ktx:1.15.0")
+          }
+          EOF
+
+          cat > $M/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <application
+                  android:label="MuzakeLock"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:theme="@style/Theme.AyatLock">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <activity android:name=".AyatLockActivity"
+                      android:exported="false"
+                      android:showWhenLocked="true"
+                      android:turnScreenOn="true"
+                      android:excludeFromRecents="true"
+                      android:launchMode="singleTask"
+                      android:taskAffinity=""/>
+                  <service android:name=".AyatService"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+                      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="Menampilkan ayat Al-Quran saat layar dinyalakan"/>
+                  </service>
+                  <receiver android:name=".BootReceiver" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                      </intent-filter>
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+
+          cat > $M/res/values/themes.xml <<'EOF'
+          <resources>
+              <style name="Theme.AyatLock" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">#FF03110D</item>
+                  <item name="android:statusBarColor">@android:color/transparent</item>
+                  <item name="android:navigationBarColor">@android:color/transparent</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > $M/res/drawable/ic_launcher_background.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:pathData="M0,0h108v108h-108z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient android:type="linear"
+                          android:startX="0" android:startY="0" android:endX="108" android:endY="108">
+                          <item android:offset="0" android:color="#FF124536"/>
+                          <item android:offset="1" android:color="#FF03110D"/>
+                      </gradient>
+                  </aapt:attr>
+              </path>
+          </vector>
+          EOF
+
+          cat > $M/res/drawable/ic_launcher_foreground.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFE8C77A" android:fillType="evenOdd"
+                  android:pathData="M84,54 L75.21,62.79 L75.21,75.21 L62.79,75.21 L54,84 L45.21,75.21 L32.79,75.21 L32.79,62.79 L24,54 L32.79,45.21 L32.79,32.79 L45.21,32.79 L54,24 L62.79,32.79 L75.21,32.79 L75.21,45.21 Z M54,39 a15,15 0 1,1 0,30 a15,15 0 1,1 0,-30 Z M52.17,54.1 A3.6,3.6 0 1,1 55.83,54.1 L56.8,61 L51.2,61 Z"/>
+              <path android:strokeColor="#FFE8C77A" android:strokeWidth="1"
+                  android:pathData="M54,42 a12,12 0 1,1 0,24 a12,12 0 1,1 0,-24 Z"/>
+          </vector>
+          EOF
+
+          cat > $M/res/drawable/ic_stat_muzake.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="64" android:viewportHeight="64">
+              <group android:translateX="-22" android:translateY="-22">
+                  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+                      android:pathData="M84,54 L75.21,62.79 L75.21,75.21 L62.79,75.21 L54,84 L45.21,75.21 L32.79,75.21 L32.79,62.79 L24,54 L32.79,45.21 L32.79,32.79 L45.21,32.79 L54,24 L62.79,32.79 L75.21,32.79 L75.21,45.21 Z M54,39 a15,15 0 1,1 0,30 a15,15 0 1,1 0,-30 Z M52.17,54.1 A3.6,3.6 0 1,1 55.83,54.1 L56.8,61 L51.2,61 Z"/>
+              </group>
+          </vector>
+          EOF
+
+          cat > $M/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+              <monochrome android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp $M/res/mipmap-anydpi-v26/ic_launcher.xml $M/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          cat > $P/Tema.kt <<'EOF'
+          package com.contoh.ayatlock
+
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.Font
+          import androidx.compose.ui.text.font.FontFamily
+          import androidx.compose.ui.text.font.FontWeight
+
+          val Emas = Color(0xFFE8C77A)
+          val EmasTua = Color(0xFFB8913F)
+          val Gelap = Color(0xFF062019)
+          val Hijau = Color(0xFF7FD1A8)
+          val TeksRedup = Color.White.copy(alpha = 0.6f)
+          val LatarGradasi = Brush.verticalGradient(listOf(Color(0xFF03110D), Color(0xFF0A2A22), Color(0xFF103A2F)))
+
+          val Jakarta = FontFamily(
+              Font(R.font.jakarta_light, FontWeight.Light),
+              Font(R.font.jakarta_regular, FontWeight.Normal),
+              Font(R.font.jakarta_medium, FontWeight.Medium),
+              Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+          )
+
+          enum class FontArab(val label: String, val keterangan: String, private val res: Int, val skala: Float) {
+              AMIRI_QURAN("Amiri Quran", "Naskh klasik", R.font.amiri_quran, 1f),
+              LATEEF("Lateef", "Naskh lembut", R.font.lateef, 1.15f),
+              SCHEHERAZADE("Scheherazade", "Tebal, jelas", R.font.scheherazade_new, 1.12f),
+              NOTO_NASKH("Noto Naskh", "Modern, bersih", R.font.noto_naskh_arabic, 0.95f);
+
+              val family: FontFamily by lazy { FontFamily(Font(res)) }
+          }
+
+          private fun TextStyle.j() = copy(fontFamily = Jakarta)
+          private val d = Typography()
+          val Tipografi = Typography(
+              displayLarge = d.displayLarge.j(), displayMedium = d.displayMedium.j(), displaySmall = d.displaySmall.j(),
+              headlineLarge = d.headlineLarge.j(), headlineMedium = d.headlineMedium.j(), headlineSmall = d.headlineSmall.j(),
+              titleLarge = d.titleLarge.j(), titleMedium = d.titleMedium.j(), titleSmall = d.titleSmall.j(),
+              bodyLarge = d.bodyLarge.j(), bodyMedium = d.bodyMedium.j(), bodySmall = d.bodySmall.j(),
+              labelLarge = d.labelLarge.j(), labelMedium = d.labelMedium.j(), labelSmall = d.labelSmall.j(),
+          )
+
+          @Composable
+          fun AyatTheme(content: @Composable () -> Unit) = MaterialTheme(
+              colorScheme = darkColorScheme(
+                  primary = Emas, onPrimary = Gelap,
+                  surface = Color(0xFF0C2620), onSurface = Color.White,
+                  surfaceContainerLow = Color(0xFF0C2620), surfaceContainer = Color(0xFF0F2B24),
+                  surfaceContainerHigh = Color(0xFF12332A), onSurfaceVariant = TeksRedup,
+                  outline = Color.White.copy(alpha = 0.2f), secondaryContainer = Color(0xFF1C3F35),
+              ),
+              typography = Tipografi,
+              content = content,
+          )
+          EOF
+
+          cat > $P/Quran.kt <<'EOF'
+          package com.contoh.ayatlock
+
+          import android.content.Context
+
+          data class Ayat(val index: Int, val surah: Int, val nomor: Int, val arab: String, val arti: String) {
+              val namaSurah: String get() = Quran.NAMA_SURAH[surah - 1]
+          }
+
+          class DataQuran(val ayat: List<Ayat>) {
+              private val awalSurah = IntArray(114)
+              private val jumlah = IntArray(114)
+
+              init {
+                  ayat.forEach { a ->
+                      if (a.nomor == 1) awalSurah[a.surah - 1] = a.index
+                      jumlah[a.surah - 1]++
+                  }
+              }
+
+              fun jumlahAyat(surah: Int) = jumlah[surah - 1]
+              fun indeks(surah: Int, nomor: Int) = awalSurah[surah - 1] + nomor - 1
+
+              fun rentang(s: Setelan): IntRange = when (s.mode) {
+                  Mode.SEMUA -> ayat.indices
+                  Mode.SURAH -> {
+                      val n = jumlahAyat(s.surah)
+                      val dari = s.ayatDari.coerceIn(1, n)
+                      val sampai = s.ayatSampai.coerceIn(dari, n)
+                      indeks(s.surah, dari)..indeks(s.surah, sampai)
+                  }
+                  Mode.JUZ -> {
+                      val (s1, a1) = Quran.AWAL_JUZ[s.juz - 1]
+                      val akhir = if (s.juz == 30) ayat.lastIndex
+                                  else Quran.AWAL_JUZ[s.juz].let { (s2, a2) -> indeks(s2, a2) - 1 }
+                      indeks(s1, a1)..akhir
+                  }
+              }
+          }
+
+          object Quran {
+              @Volatile private var cache: DataQuran? = null
+
+              fun muat(c: Context): DataQuran = cache ?: synchronized(this) {
+                  cache ?: run {
+                      val arab = baca(c, "quran-uthmani.txt")
+                      val arti = baca(c, "id.indonesian.txt").associate { (s, a, t) -> (s to a) to t }
+                      DataQuran(arab.mapIndexed { i, (s, a, t) -> Ayat(i, s, a, t, arti[s to a].orEmpty()) })
+                  }.also { cache = it }
+              }
+
+              private fun baca(c: Context, file: String): List<Triple<Int, Int, String>> =
+                  c.assets.open(file).bufferedReader().useLines { baris ->
+                      baris.map { it.trimStart('\uFEFF') }
+                          .filter { it.isNotBlank() && !it.startsWith("#") }
+                          .map { val p = it.split("|", limit = 3); Triple(p[0].trim().toInt(), p[1].trim().toInt(), p[2].trim()) }
+                          .toList()
+                  }
+
+              val AWAL_JUZ = listOf(
+                  1 to 1, 2 to 142, 2 to 253, 3 to 93, 4 to 24, 4 to 148, 5 to 82, 6 to 111, 7 to 88, 8 to 41,
+                  9 to 93, 11 to 6, 12 to 53, 15 to 1, 17 to 1, 18 to 75, 21 to 1, 23 to 1, 25 to 21, 27 to 56,
+                  29 to 46, 33 to 31, 36 to 28, 39 to 32, 41 to 47, 46 to 1, 51 to 31, 58 to 1, 67 to 1, 78 to 1,
+              )
+
+              val NAMA_SURAH = listOf(
+                  "Al-Fatihah", "Al-Baqarah", "Ali 'Imran", "An-Nisa'", "Al-Ma'idah", "Al-An'am", "Al-A'raf", "Al-Anfal",
+                  "At-Taubah", "Yunus", "Hud", "Yusuf", "Ar-Ra'd", "Ibrahim", "Al-Hijr", "An-Nahl", "Al-Isra'", "Al-Kahf",
+                  "Maryam", "Taha", "Al-Anbiya'", "Al-Hajj", "Al-Mu'minun", "An-Nur", "Al-Furqan", "Asy-Syu'ara'",
+                  "An-Naml", "Al-Qasas", "Al-'Ankabut", "Ar-Rum", "Luqman", "As-Sajdah", "Al-Ahzab", "Saba'", "Fatir",
+                  "Yasin", "As-Saffat", "Sad", "Az-Zumar", "Gafir", "Fussilat", "Asy-Syura", "Az-Zukhruf", "Ad-Dukhan",
+                  "Al-Jasiyah", "Al-Ahqaf", "Muhammad", "Al-Fath", "Al-Hujurat", "Qaf", "Az-Zariyat", "At-Tur", "An-Najm",
+                  "Al-Qamar", "Ar-Rahman", "Al-Waqi'ah", "Al-Hadid", "Al-Mujadilah", "Al-Hasyr", "Al-Mumtahanah", "As-Saff",
+                  "Al-Jumu'ah", "Al-Munafiqun", "At-Tagabun", "At-Talaq", "At-Tahrim", "Al-Mulk", "Al-Qalam", "Al-Haqqah",
+                  "Al-Ma'arij", "Nuh", "Al-Jinn", "Al-Muzzammil", "Al-Muddassir", "Al-Qiyamah", "Al-Insan", "Al-Mursalat",
+                  "An-Naba'", "An-Nazi'at", "'Abasa", "At-Takwir", "Al-Infitar", "Al-Mutaffifin", "Al-Insyiqaq", "Al-Buruj",
+                  "At-Tariq", "Al-A'la", "Al-Gasyiyah", "Al-Fajr", "Al-Balad", "Asy-Syams", "Al-Lail", "Ad-Duha",
+                  "Asy-Syarh", "At-Tin", "Al-'Alaq", "Al-Qadr", "Al-Bayyinah", "Az-Zalzalah", "Al-'Adiyat", "Al-Qari'ah",
+                  "At-Takasur", "Al-'Asr", "Al-Humazah", "Al-Fil", "Quraisy", "Al-Ma'un", "Al-Kausar", "Al-Kafirun",
+                  "An-Nasr", "Al-Lahab", "Al-Ikhlas", "Al-Falaq", "An-Nas",
+              )
+          }
+          EOF
+
+          cat > $P/Prefs.kt <<'EOF'
+          package com.contoh.ayatlock
+
+          import android.content.Context
+          import java.time.LocalDate
+
+          enum class Mode { SEMUA, SURAH, JUZ }
+          enum class Urutan { BERURUTAN, ACAK }
+
+          data class Setelan(
+              val mode: Mode = Mode.SEMUA,
+              val surah: Int = 1, val ayatDari: Int = 1, val ayatSampai: Int = 7,
+              val juz: Int = 30,
+              val urutan: Urutan = Urutan.ACAK,
+              val ulang: Int = 1,
+              val font: FontArab = FontArab.AMIRI_QURAN,
+              val ukuranArab: Float = 30f,
+              val terjemahan: Boolean = true,
+          )
+
+          data class Giliran(val ayat: Ayat, val ke: Int, val dari: Int)
+
+          object Prefs {
+              private fun sp(c: Context) = c.getSharedPreferences("ayat", Context.MODE_PRIVATE)
+
+              fun aktif(c: Context) = sp(c).getBoolean("aktif", false)
+              fun setAktif(c: Context, v: Boolean) = sp(c).edit().putBoolean("aktif", v).apply()
+              fun jeda(c: Context) = sp(c).getInt("jeda", 0)
+              fun setJeda(c: Context, m: Int) = sp(c).edit().putInt("jeda", m).apply()
+              fun bolehTampil(c: Context) =
+                  System.currentTimeMillis() - sp(c).getLong("terakhir", 0) >= jeda(c) * 60_000L
+              fun tandaiTampil(c: Context) = sp(c).edit().putLong("terakhir", System.currentTimeMillis()).apply()
+
+              fun hitungStreak(c: Context): Int {
+                  val s = sp(c)
+                  val hariIni = LocalDate.now().toEpochDay()
+                  val n = when (s.getLong("hari", -1)) {
+                      hariIni -> s.getInt("streak", 1)
+                      hariIni - 1 -> s.getInt("streak", 0) + 1
+                      else -> 1
+                  }
+                  s.edit().putLong("hari", hariIni).putInt("streak", n).apply()
+                  return n
+              }
+
+              private inline fun <reified T : Enum<T>> enumAman(nama: String?, bawaan: T) =
+                  enumValues<T>().firstOrNull { it.name == nama } ?: bawaan
+
+              fun setelan(c: Context): Setelan = with(sp(c)) {
+                  Setelan(
+                      mode = enumAman(getString("mode", null), Mode.SEMUA),
+                      surah = getInt("surah", 1), ayatDari = getInt("dari", 1), ayatSampai = getInt("sampai", 7),
+                      juz = getInt("juz", 30),
+                      urutan = enumAman(getString("urutan", null), Urutan.ACAK),
+                      ulang = getInt("ulang", 1),
+                      font = enumAman(getString("font", null), FontArab.AMIRI_QURAN),
+                      ukuranArab = getFloat("ukuran", 30f),
+                      terjemahan = getBoolean("terjemahan", true),
+                  )
+              }
+
+              fun simpanSetelan(c: Context, s: Setelan) {
+                  val lama = setelan(c)
+                  val sumberBerubah = lama.mode != s.mode || lama.surah != s.surah || lama.ayatDari != s.ayatDari ||
+                      lama.ayatSampai != s.ayatSampai || lama.juz != s.juz || lama.urutan != s.urutan
+                  with(sp(c).edit()) {
+                      putString("mode", s.mode.name)
+                      putInt("surah", s.surah)
+                      putInt("dari", s.ayatDari)
+                      putInt("sampai", s.ayatSampai)
+                      putInt("juz", s.juz)
+                      putStri
